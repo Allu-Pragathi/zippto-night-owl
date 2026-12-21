@@ -1,0 +1,10 @@
+file,rows,unique_key,key_count,use
+orders.csv,340249.0,order_id,336547.0,"Orders, refunds, timestamps, quality fixes, business metrics"
+customers.csv,42000.0,customer_id,42000.0,"Customer city, reference check, experiment population"
+stores.csv,28.0,store_id,28.0,Canonical operating city and night-enabled store costs
+riders.csv,240.0,rider_id,240.0,Rider reference and city consistency checks
+experiment_assignment.csv,42000.0,customer_id,42000.0,Intention-to-treat group and assigned-user denominators
+cost_rider_by_hour.csv,24.0,hour,24.0,Rider cost per order by IST hour
+cost_sheet.json,4.0,cost assumption,4.0,"Goods margin, packaging, night store cost"
+README.md + questions.md,,definitions,,Source definitions and all 12 business questions
+

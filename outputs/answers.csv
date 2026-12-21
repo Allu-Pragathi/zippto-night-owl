@@ -1,0 +1,14 @@
+question,measure,answer,query
+1,"Cleaned delivered orders, all 16 weeks",316981,COUNT(*) FROM cleaned_orders WHERE status='DELIVERED' AND is_test=FALSE
+2,"Net GMV by city since launch, ranked","1. Bengaluru: ₹32,123,771.74; 2. Mumbai: ₹29,164,027.49; 3. Gurugram: ₹17,017,372.66; 4. Hyderabad: ₹16,815,852.52",SUM(delivered.gmv) - SUM(linked_refund.refunded_gmv) GROUP BY city
+3,Night share of delivered orders since launch,"16.89% (29,343/173,726)",COUNTIF(hour BETWEEN 0 AND 3) / COUNT(*)
+4,Average GMV AOV since launch,Night ₹475.08; day ₹575.30,AVG(gmv) GROUP BY night_flag
+5,On-time delivery since launch,Night 80.31%; day 66.58%,100*AVG(delivered_minutes <= promised_minutes) GROUP BY night_flag
+6,Contribution margin/order since launch,Night ₹-21.52; day ₹97.17,SUM(0.22*(gmv-discount)+delivery_fee-rider_cost-packaging_cost-night_store_fixed_cost)/COUNT(*) GROUP BY night_flag
+7,City with most negative night contribution margin/order,Hyderabad: ₹-52.14 per night order,ORDER BY (SUM(variable_contribution)-SUM(all_city_store_night_cost))/COUNT(night_orders) ASC LIMIT 1
+8,Night repeat rate since launch,"85.72% (7,687/8,968 customers)",COUNT(customers with >=2 night orders)/COUNT(customers with >=1 night order)
+9,Refunded GMV as % of GMV since launch,Night 2.72%; Day 1.81%,SUM(ABS(linked_refund.gmv))/SUM(delivered.gmv) GROUP BY order_time_night_flag
+10,Duplicate order rows removed,"3,702 extra rows across 3,702 duplicated IDs",COUNT(*) - COUNT(DISTINCT order_id) on raw orders
+11,Raw UTC-stamped timestamp rows,"102,224 of 340,249",COUNTIF(created_at ends with 'Z')
+12,Night orders per assigned user since launch,Free delivery 0.7467; control 0.6501; lift 14.85% (95% CI 9.99% to 19.72%),SUM(night_order_count)/COUNT(assigned_users) by experiment_group; ratio-of-means lift with delta-method CI
+

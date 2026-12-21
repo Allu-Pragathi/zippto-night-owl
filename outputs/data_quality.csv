@@ -1,0 +1,23 @@
+issue,before_count,after_count,fix
+Raw rows,340249,340249,No row-level filtering
+Duplicate order rows,3702,0,Kept one row per order_id after normalizing timestamp and city
+Test order rows,917,0,900 unique test IDs remained after deduplication; all excluded
+Delivered non-test rows,320442,316981,Deduplicated and retained for business metrics
+Negative refund rows,10128,10005,Deduplicated and retained separately; -R suffix linked all to base order IDs; refund hour assigned from original order
+Cancelled rows,8793,0,Excluded from delivered-order metrics
+Naive app timestamp rows,238025,0,Interpreted as IST and normalized to Asia/Kolkata timestamps
+UTC-stamped rows,102224,0,legacy_pos/Z timestamps converted to Asia/Kolkata; app naive timestamps interpreted as IST
+Rows with non-canonical city spelling,102359,0,Mapped aliases; store dimension used as operational city
+Order rows with customer ID absent from customers.csv,917,0,All orphan rows are test orders; excluded from the clean analysis
+Order rows with store ID absent from stores.csv,0,0,No unmatched store IDs
+Order rows with rider ID absent from riders.csv,0,0,No unmatched rider IDs
+Order/store city mismatches,0,0,No mismatches after alias normalization; store dimension is the city authority
+Order/rider city mismatches,0,0,No mismatches after alias normalization
+Duplicate customer dimension IDs,0,0,No duplicates in customers.csv
+Duplicate store dimension IDs,0,0,No duplicates in stores.csv
+Duplicate rider dimension IDs,0,0,No duplicates in riders.csv
+Duplicate experiment assignment IDs,0,0,One assignment per customer
+Customers absent from experiment assignment,0,0,All customers have one assigned experiment group
+Missing/duplicate rider cost hours,0,0,One rider cost row for every hour 0–23
+Refund rows not linked to a clean delivered order,0,0,Excluded from refund rates and net GMV; check noted
+

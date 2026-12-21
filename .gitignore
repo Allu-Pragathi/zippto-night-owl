@@ -1,0 +1,17 @@
+# Input data is available from the brief's public dataset URL.
+orders.csv
+customers.csv
+stores.csv
+riders.csv
+experiment_assignment.csv
+cost_rider_by_hour.csv
+cost_sheet.json
+zippto_night_owl_dataset.zip
+
+# Local runtime files
+__pycache__/
+.streamlit/
+*.pyc
+outputs/experiment_user_outcomes.csv
+outputs/dashboard_orders.csv
+
