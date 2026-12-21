@@ -21,23 +21,33 @@ Round 2 Data Analyst (Gen AI) build for the Zippto midnight-to-4 AM unit-economi
 - [Experiment effects, confidence intervals and significance](outputs/experiment_summary.csv)
 - [Weekly novelty readout](outputs/weekly_experiment.csv)
 - [SQL query file](answer_queries.sql)
+- [DuckDB staging views](00_staging.sql)
+- [SQL runner](run_sql.py)
+- [Four-week night demand forecast](outputs/night_demand_forecast.csv)
+- [Daytime orders by night-user status](outputs/daytime_by_night_user.csv)
+- [PDF report with charts and SQL appendix](outputs/report.pdf)
+- [City decision scenario](outputs/city_decision_scenario.csv)
 - [Live Streamlit dashboard](https://zippto-night-owl-9mgxdtd9ynj2o9mevijtru.streamlit.app)
 - [Dashboard source](dashboard.py)
+- [Ask the data setup](CHAT_SETUP.md)
 - [AI judgment](ai_judgment.md)
 
-## Run the analysis
+## Data and SQL
 
-The source dataset is not committed. Run this helper to download and extract the supplied ZIP beside `analyze.py`:
+Input data is not committed. Run `python download_data.py` to download and extract the public challenge ZIP. The Streamlit dashboard currently reads the ZIP at first load and caches the cleaned data; the local report and SQL outputs are aggregate results.
+
+To run the SQL answers with DuckDB:
 
 ```bash
-python download_data.py
+python run_sql.py
 ```
 
-Install dependencies and regenerate the output files:
+Install dependencies and regenerate the analysis outputs and PDF:
 
 ```bash
 python -m pip install -r requirements.txt
 python analyze.py
+python generate_pdf_report.py
 ```
 
 Run the dashboard locally:
@@ -46,12 +56,12 @@ Run the dashboard locally:
 streamlit run dashboard.py
 ```
 
-The dashboard filters by city, hour band, launch week and experiment group. It downloads the public challenge ZIP on first load and caches the cleaned dashboard data. Its margin KPI includes the full fixed night-store cost for selected city-nights, even when a selected night had no orders. Filtered order rows support drill-down.
+The dashboard filters by city, hour band, launch week and experiment group. Its margin KPI includes the full fixed night-store cost for selected city-nights, even when a selected night had no orders. Filtered order rows support drill-down.
 
 ## Method
 
 `app` timestamps without timezone offsets are interpreted as IST. UTC-stamped `legacy_pos` rows are converted to IST before classifying 00:00–04:00 nights. Duplicate `order_id` rows are collapsed, test and cancelled orders are excluded, and refund rows are deduplicated and linked by stripping the `-R` suffix. Refunds are assigned to the original order's city and hour band.
 
-Night store cost is ₹2,300 per night-enabled store per calendar night from 28 Sep through 22 Nov 2026. The full fixed cost is charged in the night margin numerator, including zero-order store-nights. Experiment outcomes use assigned-user denominators; conversion means at least one delivered order, as no impression/session table was provided. AOV among orderers is descriptive because treatment can affect who orders.
+Night store cost is ₹2,300 per night-enabled store per calendar night from 28 Sep through 22 Nov 2026. The full fixed cost is charged in the night margin numerator, including zero-order store-nights. Contribution margin excludes refunds because the data has no refund handling cost or recovery information; refund amounts are separately reflected in net GMV and refund-rate answers. Experiment outcomes use assigned-user denominators; conversion means at least one delivered order, as no impression/session table was provided. AOV among orderers is descriptive because treatment can affect who orders.
 
 The experiment CIs use user-level Welch standard errors with large-sample 95% normal intervals. Randomization checks and definitions are documented in the report.

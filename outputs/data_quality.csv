@@ -1,6 +1,9 @@
 issue,before_count,after_count,fix
 Raw rows,340249,340249,No row-level filtering
-Duplicate order rows,3702,0,Kept one row per order_id after normalizing timestamp and city
+Exact duplicate full rows,1133,0,Identical records; collapsed with the repeated order_id group
+Repeated order_id rows that were not exact full-row copies,2569,0,Same order_id but different raw row representation; GMV and status agree within every repeated-ID group
+Extra rows from repeated order_id values,3702,0,One row retained per order_id; duplicate groups had no conflicting GMV/status values
+Repeated order_id groups with conflicting GMV/status,0,0,No observed groups; repeated rows carry the same GMV and status
 Test order rows,917,0,900 unique test IDs remained after deduplication; all excluded
 Delivered non-test rows,320442,316981,Deduplicated and retained for business metrics
 Negative refund rows,10128,10005,Deduplicated and retained separately; -R suffix linked all to base order IDs; refund hour assigned from original order
@@ -20,4 +23,3 @@ Duplicate experiment assignment IDs,0,0,One assignment per customer
 Customers absent from experiment assignment,0,0,All customers have one assigned experiment group
 Missing/duplicate rider cost hours,0,0,One rider cost row for every hour 0–23
 Refund rows not linked to a clean delivered order,0,0,Excluded from refund rates and net GMV; check noted
-

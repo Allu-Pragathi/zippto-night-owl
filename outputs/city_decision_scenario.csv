@@ -1,0 +1,5 @@
+city,variable_contribution,orders,night_store_cost,cm_per_night_order,decision_scenario
+Hyderabad,251303.8256,5061,515200.0,-52.14308919185932,Largest deficit: prioritize a store-level hours/coverage test before expanding or subsidizing night demand.
+Gurugram,249820.0482,5239,515200.0,-50.654695896163396,Large deficit: narrow overnight coverage to the strongest stores and retain comparison stores.
+Mumbai,430778.4194,8973,515200.0,-9.40840082469631,Smallest remaining deficit after Bengaluru: end blanket fee waivers and test a minimum basket or paid-fee offer.
+Bengaluru,497384.2772,10070,515200.0,-1.769187964250247,Near break-even: retain the current night footprint and test regular delivery fees against free delivery.

@@ -1,14 +1,69 @@
 question,measure,answer,query
-1,"Cleaned delivered orders, all 16 weeks",316981,COUNT(*) FROM cleaned_orders WHERE status='DELIVERED' AND is_test=FALSE
-2,"Net GMV by city since launch, ranked","1. Bengaluru: ₹32,123,771.74; 2. Mumbai: ₹29,164,027.49; 3. Gurugram: ₹17,017,372.66; 4. Hyderabad: ₹16,815,852.52",SUM(delivered.gmv) - SUM(linked_refund.refunded_gmv) GROUP BY city
-3,Night share of delivered orders since launch,"16.89% (29,343/173,726)",COUNTIF(hour BETWEEN 0 AND 3) / COUNT(*)
-4,Average GMV AOV since launch,Night ₹475.08; day ₹575.30,AVG(gmv) GROUP BY night_flag
-5,On-time delivery since launch,Night 80.31%; day 66.58%,100*AVG(delivered_minutes <= promised_minutes) GROUP BY night_flag
-6,Contribution margin/order since launch,Night ₹-21.52; day ₹97.17,SUM(0.22*(gmv-discount)+delivery_fee-rider_cost-packaging_cost-night_store_fixed_cost)/COUNT(*) GROUP BY night_flag
-7,City with most negative night contribution margin/order,Hyderabad: ₹-52.14 per night order,ORDER BY (SUM(variable_contribution)-SUM(all_city_store_night_cost))/COUNT(night_orders) ASC LIMIT 1
-8,Night repeat rate since launch,"85.72% (7,687/8,968 customers)",COUNT(customers with >=2 night orders)/COUNT(customers with >=1 night order)
-9,Refunded GMV as % of GMV since launch,Night 2.72%; Day 1.81%,SUM(ABS(linked_refund.gmv))/SUM(delivered.gmv) GROUP BY order_time_night_flag
-10,Duplicate order rows removed,"3,702 extra rows across 3,702 duplicated IDs",COUNT(*) - COUNT(DISTINCT order_id) on raw orders
-11,Raw UTC-stamped timestamp rows,"102,224 of 340,249",COUNTIF(created_at ends with 'Z')
-12,Night orders per assigned user since launch,Free delivery 0.7467; control 0.6501; lift 14.85% (95% CI 9.99% to 19.72%),SUM(night_order_count)/COUNT(assigned_users) by experiment_group; ratio-of-means lift with delta-method CI
-
+1,"Cleaned delivered orders, all 16 weeks",316981,SELECT count(*) AS cleaned_delivered_orders_all_weeks FROM clean_orders;
+2,"Net GMV by city since launch, ranked","1. Bengaluru: ₹32,123,771.74; 2. Mumbai: ₹29,164,027.49; 3. Gurugram: ₹17,017,372.66; 4. Hyderabad: ₹16,815,852.52","WITH refunds AS (
+  SELECT base_order_id, sum(refunded_gmv) AS refunded_gmv
+  FROM clean_refunds GROUP BY base_order_id
+)
+SELECT o.city, sum(o.gmv_num) - sum(coalesce(r.refunded_gmv, 0)) AS net_gmv
+FROM clean_orders o
+LEFT JOIN refunds r ON r.base_order_id = o.order_id
+WHERE o.since_launch
+GROUP BY o.city
+ORDER BY net_gmv DESC;"
+3,Night share of delivered orders since launch,"16.89% (29,343/173,726)","SELECT 100.0 * count(*) FILTER (WHERE is_night) / count(*) AS night_order_share_pct
+FROM clean_orders WHERE since_launch;"
+4,Average GMV AOV since launch,Night ₹475.08; day ₹575.30,"SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS daypart,
+       avg(gmv_num) AS average_order_value
+FROM clean_orders WHERE since_launch
+GROUP BY is_night ORDER BY is_night DESC;"
+5,On-time delivery since launch,Night 80.31%; day 66.58%,"SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS daypart,
+       100.0 * avg((delivered_minutes_num <= promised_minutes_num)::INTEGER) AS on_time_pct
+FROM clean_orders WHERE since_launch
+GROUP BY is_night ORDER BY is_night DESC;"
+6,Contribution margin/order since launch,Night ₹-21.52; day ₹97.17,"WITH fixed AS (SELECT sum(fixed_cost) AS full_night_store_cost FROM night_store_costs)
+SELECT CASE WHEN o.is_night THEN 'Night' ELSE 'Day' END AS daypart,
+       count(*) AS orders,
+       (sum(o.variable_contribution) - CASE WHEN o.is_night THEN f.full_night_store_cost ELSE 0 END) / count(*) AS contribution_margin_per_order
+FROM clean_orders o CROSS JOIN fixed f
+WHERE o.since_launch
+GROUP BY o.is_night, f.full_night_store_cost
+ORDER BY o.is_night DESC;"
+7,City with most negative night contribution margin/order,Hyderabad: ₹-52.14 per night order,"WITH night_orders AS (
+  SELECT city, count(*) AS orders, sum(variable_contribution) AS variable_contribution
+  FROM clean_orders WHERE since_launch AND is_night GROUP BY city
+), fixed AS (
+  SELECT city, sum(fixed_cost) AS store_cost FROM night_store_costs GROUP BY city
+)
+SELECT n.city, (n.variable_contribution - coalesce(f.store_cost, 0)) / n.orders AS night_margin_per_order
+FROM night_orders n LEFT JOIN fixed f USING (city)
+ORDER BY night_margin_per_order ASC LIMIT 1;"
+8,Night repeat rate since launch,"85.72% (7,687/8,968 customers)","WITH customer_nights AS (
+  SELECT customer_id, count(*) AS night_orders
+  FROM clean_orders WHERE since_launch AND is_night GROUP BY customer_id
+)
+SELECT 100.0 * count(*) FILTER (WHERE night_orders >= 2) / count(*) AS night_repeat_rate_pct,
+       count(*) FILTER (WHERE night_orders >= 2) AS repeat_customers,
+       count(*) AS night_customers
+FROM customer_nights;"
+9,Refunded GMV as % of GMV since launch,Night 2.72%; Day 1.81%,"WITH linked AS (
+  SELECT o.is_night, o.gmv_num, coalesce(sum(r.refunded_gmv), 0) AS refunded_gmv
+  FROM clean_orders o
+  LEFT JOIN clean_refunds r ON r.base_order_id = o.order_id
+  WHERE o.since_launch
+  GROUP BY o.order_id, o.is_night, o.gmv_num
+)
+SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS daypart,
+       100.0 * sum(refunded_gmv) / sum(gmv_num) AS refund_rate_pct
+FROM linked GROUP BY is_night ORDER BY is_night DESC;"
+10,Duplicate order rows removed,"3,702 extra rows across 3,702 duplicated IDs",SELECT duplicate_order_rows_removed FROM raw_audit_metrics;
+11,Raw UTC-stamped timestamp rows,"102,224 of 340,249",SELECT raw_utc_timestamp_rows FROM raw_audit_metrics;
+12,Night orders per assigned user since launch,Free delivery 0.7467; control 0.6501; lift 14.85% (95% CI 9.99% to 19.72%),"WITH users AS (
+  SELECT a.customer_id, a.experiment_group, count(o.order_id) AS night_orders
+  FROM experiment_assignment a
+  LEFT JOIN clean_orders o
+    ON o.customer_id = a.customer_id AND o.since_launch AND o.is_night
+  GROUP BY a.customer_id, a.experiment_group
+)
+SELECT experiment_group, count(*) AS assigned_users,
+       avg(night_orders) AS night_orders_per_assigned_user
+FROM users GROUP BY experiment_group ORDER BY experiment_group;"
