@@ -21,7 +21,8 @@ Round 2 Data Analyst (Gen AI) build for the Zippto midnight-to-4 AM unit-economi
 - [Experiment effects, confidence intervals and significance](outputs/experiment_summary.csv)
 - [Weekly novelty readout](outputs/weekly_experiment.csv)
 - [SQL query file](answer_queries.sql)
-- [Interactive Streamlit dashboard](dashboard.py)
+- [Live Streamlit dashboard](https://zippto-night-owl-ddu6wltdakhy7476xm56sr.streamlit.app)
+- [Dashboard source](dashboard.py)
 - [AI judgment](ai_judgment.md)
 
 ## Run the analysis
