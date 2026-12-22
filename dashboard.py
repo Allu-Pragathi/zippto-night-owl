@@ -139,7 +139,7 @@ def selected_fixed_cost(
                 continue
             week_no = int(week_lookup.loc[week])
             start = (pd.Timestamp(date0) + pd.Timedelta(days=7 * (week_no - 1))).date()
-            week_dates = [(start + pd.Timedelta(days=offset)).date() for offset in range(7)]
+            week_dates = [(pd.Timestamp(start) + pd.Timedelta(days=offset)).date() for offset in range(7)]
             week_dates = [date for date in week_dates if date <= max_date]
             cost = float(count_map.get(city, 0)) * NIGHT_COST_PER_STORE_DATE * len(week_dates) * group_share
             by_city_week[(city, week)] = cost
