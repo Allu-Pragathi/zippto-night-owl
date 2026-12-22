@@ -147,7 +147,7 @@ This is a descriptive comparison by observed night-user status, not proof that n
 
 ### Four-week night demand forecast
 
-A day-of-week mean model fit on launch weeks 1–6 predicted holdout weeks 7–8 with MAE 23.4 orders/day, RMSE 29.3, and MAPE 4.8%. The forecast then refits weekday means on the most recent four observed weeks. That observed baseline averaged 3,570 night orders/week. Forecast dates are 23 Nov–20 Dec 2026; the rough 95% range uses the holdout RMSE and is not a causal policy interval.
+A day-of-week mean model fit on launch weeks 1–6 predicted holdout weeks 7–8 with MAE 23.4 orders/day, RMSE 29.3, and MAPE 4.8%. It mostly overpredicted: mean forecast bias was +22.0 orders/day. The forecast then refits weekday means on the most recent four observed weeks. That observed baseline averaged 3,570 night orders/week. Forecast dates are 23 Nov–20 Dec 2026; the rough 95% range uses the holdout RMSE and is not a causal policy interval.
 
 | Date | Weekday | Forecast night orders | Rough lower range | Rough upper range |
 |---|---|---:|---:|---:|
