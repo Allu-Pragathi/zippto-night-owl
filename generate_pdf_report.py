@@ -188,19 +188,56 @@ story = [
 ]
 
 memo = (ROOT / "cfo_memo.md").read_text(encoding="utf-8").splitlines()
+memo_rows = []
+
+def append_memo_table(rows):
+    table_rows = [
+        [Paragraph(html.escape(cell), styles["CellHeadD"] if row_index == 0 else styles["CellD"]) for cell in row]
+        for row_index, row in enumerate(rows)
+    ]
+    table = Table(table_rows, colWidths=[39 * mm, 34 * mm, 117 * mm], repeatRows=1, hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#14274a")),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#d7dfea")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f4f7fb")]),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(table)
+
 for line in memo:
     stripped = line.strip()
     if not stripped:
+        if memo_rows:
+            append_memo_table(memo_rows)
+            memo_rows = []
         story.append(Spacer(1, 3))
     elif stripped.startswith("# "):
+        if memo_rows:
+            append_memo_table(memo_rows)
+            memo_rows = []
         story.append(Paragraph(html.escape(stripped[2:]), styles["Section"]))
     elif stripped.startswith("## "):
+        if memo_rows:
+            append_memo_table(memo_rows)
+            memo_rows = []
         story.append(Paragraph(html.escape(stripped[3:]), styles["Heading3"]))
     elif stripped.startswith("|"):
-        continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and all(set(cell) <= set("-: ") for cell in cells):
+            continue
+        memo_rows.append(cells)
     else:
+        if memo_rows:
+            append_memo_table(memo_rows)
+            memo_rows = []
         clean = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", html.escape(stripped))
         story.append(Paragraph(clean, styles["BodyD"]))
+if memo_rows:
+    append_memo_table(memo_rows)
 
 story.append(PageBreak())
 story.append(Paragraph("SQL appendix", styles["Section"]))

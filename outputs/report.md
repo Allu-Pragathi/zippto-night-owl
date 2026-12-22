@@ -190,7 +190,7 @@ Ending free delivery could lower demand; this baseline assumes recent weekday pa
 - The brief requests experiment conversion, frequency, AOV and margin. With no impressions/session table, conversion is defined as the share of assigned users with at least one delivered order. Frequency is delivered orders per assigned user. Margin assigns each city's total fixed night-store cost equally across assigned users in that city; the same city cost allocation applies to both randomized arms.
 - Standard errors and p-values use independent user-level Welch comparisons. Confidence intervals are 1.96×SE normal intervals; this is a transparent large-sample approximation. AOV is a post-treatment conditional metric and should not be described as causal without qualification.
 - The per-city fixed-cost margin uses all night-enabled store-nights, including those with zero orders. The raw timestamp count is based on literal UTC `Z` stamps.
-- Dashboard data is generated as `outputs/dashboard_orders.csv.gz`; the app has no runtime dependency on the challenge ZIP. Dashboard source is in `dashboard.py`.
+- The dashboard downloads the public challenge ZIP at runtime and cleans it in memory. It does not commit order-level or customer-level data. The 12 reviewed questions run live with checked SQL and need no API key; custom questions remain off until `OPENAI_API_KEY` is configured in Streamlit secrets. Dashboard source is in `dashboard.py`.
 
 ## CFO memo
 
