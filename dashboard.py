@@ -54,6 +54,9 @@ def load_dashboard_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.
     raw["created_ist"] = pd.Series(index=raw.index, dtype="datetime64[ns, Asia/Kolkata]")
     raw.loc[legacy, "created_ist"] = pd.to_datetime(raw.loc[legacy, "created_at"], utc=True).dt.tz_convert("Asia/Kolkata")
     raw.loc[~legacy, "created_ist"] = pd.to_datetime(raw.loc[~legacy, "created_at"]).dt.tz_localize("Asia/Kolkata")
+    duplicate_order_rows_removed = int(raw.duplicated(subset=["order_id"], keep="first").sum())
+    raw_utc_timestamp_rows = int(raw["created_at"].astype(str).str.endswith("Z").sum())
+    raw_row_count = len(raw)
     raw = raw.drop_duplicates("order_id", keep="first")
     raw["is_test"] = raw["is_test"].astype(str).str.casefold().eq("true")
     store_city = stores.set_index("store_id")["city"].map(city_name)
@@ -86,7 +89,7 @@ def load_dashboard_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.
     orders["created_ist"] = pd.to_datetime(orders["created_ist"], utc=True).dt.tz_convert("Asia/Kolkata")
     assignments = assignment
     store_counts = stores.assign(city=stores.city.map(city_name), night_enabled=stores.night_enabled.astype(str).str.casefold().eq("true")).loc[lambda d:d.night_enabled].groupby("city").size().rename("night_enabled_stores").reset_index()
-    raw_audit = pd.DataFrame([{"raw_row_count":len(raw),"duplicate_order_rows_removed":0,"raw_utc_timestamp_rows":int(raw.created_at.astype(str).str.endswith("Z").sum())}])
+    raw_audit = pd.DataFrame([{"raw_row_count":raw_row_count,"duplicate_order_rows_removed":duplicate_order_rows_removed,"raw_utc_timestamp_rows":raw_utc_timestamp_rows}])
     dates = pd.date_range(launch.date(), orders.created_ist.max().date(), freq="D")
     night_store_costs = pd.DataFrame([{"city":city,"night_date":date.date(),"fixed_cost":int(store_counts.loc[store_counts.city.eq(city),"night_enabled_stores"].iloc[0])*float(cost_sheet["night_store_cost_per_store_per_night_inr"])} for city in store_counts.city for date in dates])
     refund_rows = raw.loc[raw.status.eq("REFUNDED") & ~raw.is_test].copy()
