@@ -174,17 +174,78 @@ band_options = sorted(orders["hour_band"].dropna().unique().tolist())
 week_order = orders[["week_label", "week_sort"]].drop_duplicates().sort_values("week_sort")
 week_options = week_order["week_label"].tolist()
 group_options = sorted(orders["experiment_group"].dropna().unique().tolist())
-launch_defaults = [week for week in week_options if week.startswith("Launch ")]
+st.subheader("Ask the data")
+st.caption("The 12 reviewed questions run without an API key. Custom questions need OPENAI_API_KEY in Streamlit secrets; the SQL is shown next to each result.")
+sample_questions = load_sample_questions()
+sample = st.selectbox("Choose a brief question (optional)", ["Choose one…"] + sample_questions)
+question = st.text_input("Or type a question", placeholder="Which city has the lowest night margin?")
+submitted = st.button("Ask")
+if submitted:
+    effective_question = sample if sample != "Choose one…" else question.strip()
+    if not effective_question:
+        st.warning("Enter a question or choose one of the brief questions.")
+    else:
+        normalize = lambda value: " ".join(re.sub(r"[^a-z0-9 ]+", " ", value.casefold().replace("**", "")).split())
+        normalized = normalize(effective_question)
+        normalized_questions = [normalize(item) for item in sample_questions]
+        known_index = next((i for i, item in enumerate(normalized_questions) if item == normalized), None)
+        queries = load_answer_queries()
+        try:
+            if known_index is not None:
+                sql = queries[known_index + 1]
+                meta = {"model": "Reviewed DuckDB query", "estimated_cost_usd": 0.0}
+            else:
+                try:
+                    api_key = st.secrets.get("OPENAI_API_KEY", "")
+                    model = st.secrets.get("OPENAI_MODEL", MODEL)
+                except Exception:
+                    api_key, model = "", MODEL
+                if not api_key:
+                    st.error("Custom questions need OPENAI_API_KEY in Streamlit app secrets. The 12 reviewed questions work without a key.")
+                    st.stop()
+                calls = int(st.session_state.get("chat_call_count", 0))
+                spent = float(st.session_state.get("chat_estimated_spend_usd", 0.0))
+                if calls >= MAX_CALLS_PER_SESSION or spent >= SESSION_BUDGET_USD:
+                    st.error(f"Session chat cap reached: {MAX_CALLS_PER_SESSION} custom calls or estimated USD {SESSION_BUDGET_USD:.2f}.")
+                    st.stop()
+                sql, meta = generate_sql(effective_question, api_key, model)
+                st.session_state["chat_call_count"] = calls + 1
+                st.session_state["chat_estimated_spend_usd"] = spent + float(meta["estimated_cost_usd"])
+            checked_sql = validate_select(sql)
+            st.code(checked_sql, language="sql")
+            sql_orders = orders.rename(columns={
+                "gmv": "gmv_num", "discount": "discount_num", "delivery_fee": "delivery_fee_num",
+                "delivered_minutes": "delivered_minutes_num", "promised_minutes": "promised_minutes_num",
+            }).copy()
+            sql_orders["since_launch"] = sql_orders["week_label"].str.startswith("Launch ")
+            sql_orders["launch_week"] = pd.to_numeric(
+                sql_orders["week_label"].str.extract(r"Launch (\d+)")[0], errors="coerce"
+            )
+            answer_df = execute_select(checked_sql, sql_orders, assignments, clean_refunds, raw_audit, night_store_costs)
+            st.dataframe(answer_df, hide_index=True, width="stretch")
+            st.caption(
+                f"Reviewed source: {meta['model']}. Estimated custom-call cost this session: USD "
+                f"{st.session_state.get('chat_estimated_spend_usd', 0.0):.5f}."
+            )
+        except Exception as exc:
+            st.error(f"Could not safely answer this query: {exc}")
 
+
+
+st.caption("Leave a filter empty to include all available values.")
 f1, f2, f3, f4 = st.columns(4)
 with f1:
-    selected_cities = st.multiselect("City", city_options, default=city_options)
+    city_filter = st.multiselect("City", city_options, help="Leave empty to include all cities.")
+    selected_cities = city_filter or city_options
 with f2:
-    selected_bands = st.multiselect("Hour band", band_options, default=band_options)
+    band_filter = st.multiselect("Hour band", band_options, help="Leave empty to include all hour bands.")
+    selected_bands = band_filter or band_options
 with f3:
-    selected_weeks = st.multiselect("Week (pre-launch and launch)", week_options, default=launch_defaults)
+    week_filter = st.multiselect("Week (pre-launch and launch)", week_options, help="Leave empty to include all 16 weeks.")
+    selected_weeks = week_filter or week_options
 with f4:
-    selected_groups = st.multiselect("Experiment group", group_options, default=group_options)
+    group_filter = st.multiselect("Experiment group", group_options, help="Leave empty to include both groups.")
+    selected_groups = group_filter or group_options
 
 filtered = orders.loc[
     orders["city"].isin(selected_cities)
@@ -229,7 +290,7 @@ weekly_margin["contribution_margin"] = weekly_margin["variable_margin"] - weekly
 weekly_margin["margin_per_order"] = weekly_margin["contribution_margin"] / weekly_margin["orders"]
 st.bar_chart(weekly_margin.sort_values("week_sort"), x="week_label", y="margin_per_order")
 st.dataframe(weekly, hide_index=True, width="stretch")
-st.caption("The week filter defaults to the 8 launch weeks. Select Pre 1–Pre 8 to inspect the pre-launch baseline.")
+st.caption("The unfiltered view includes all 16 weeks. Select Pre 1–Pre 8 to inspect the pre-launch baseline.")
 
 st.subheader("Contribution margin by city and hour band")
 city_band = filtered.groupby(["city", "hour_band"], as_index=False).agg(
@@ -339,61 +400,5 @@ backtest = pd.read_csv(ROOT / "outputs" / "forecast_backtest.csv")
 mape = 100 * (backtest["actual_night_orders"] - backtest["predicted_night_orders"]).abs().div(backtest["actual_night_orders"]).mean()
 bias = backtest["predicted_night_orders"].sub(backtest["actual_night_orders"]).mean()
 st.caption(f"Backtest: MAPE {mape:.1f}%; mean forecast bias +{bias:.1f} orders/day (mostly overpredicted). Range is a rough holdout-error band, not a policy interval.")
-
-st.subheader("Ask the data")
-st.caption("The 12 reviewed questions run without an API key. Custom questions need OPENAI_API_KEY in Streamlit secrets; the SQL is shown next to each result.")
-sample_questions = load_sample_questions()
-sample = st.selectbox("Choose a brief question (optional)", ["Choose one…"] + sample_questions)
-question = st.text_input("Or type a question", placeholder="Which city has the lowest night margin?")
-submitted = st.button("Ask")
-if submitted:
-    effective_question = sample if sample != "Choose one…" else question.strip()
-    if not effective_question:
-        st.warning("Enter a question or choose one of the brief questions.")
-    else:
-        normalize = lambda value: " ".join(re.sub(r"[^a-z0-9 ]+", " ", value.casefold().replace("**", "")).split())
-        normalized = normalize(effective_question)
-        normalized_questions = [normalize(item) for item in sample_questions]
-        known_index = next((i for i, item in enumerate(normalized_questions) if item == normalized), None)
-        queries = load_answer_queries()
-        try:
-            if known_index is not None:
-                sql = queries[known_index + 1]
-                meta = {"model": "Reviewed DuckDB query", "estimated_cost_usd": 0.0}
-            else:
-                try:
-                    api_key = st.secrets.get("OPENAI_API_KEY", "")
-                    model = st.secrets.get("OPENAI_MODEL", MODEL)
-                except Exception:
-                    api_key, model = "", MODEL
-                if not api_key:
-                    st.error("Custom questions need OPENAI_API_KEY in Streamlit app secrets. The 12 reviewed questions work without a key.")
-                    st.stop()
-                calls = int(st.session_state.get("chat_call_count", 0))
-                spent = float(st.session_state.get("chat_estimated_spend_usd", 0.0))
-                if calls >= MAX_CALLS_PER_SESSION or spent >= SESSION_BUDGET_USD:
-                    st.error(f"Session chat cap reached: {MAX_CALLS_PER_SESSION} custom calls or estimated USD {SESSION_BUDGET_USD:.2f}.")
-                    st.stop()
-                sql, meta = generate_sql(effective_question, api_key, model)
-                st.session_state["chat_call_count"] = calls + 1
-                st.session_state["chat_estimated_spend_usd"] = spent + float(meta["estimated_cost_usd"])
-            checked_sql = validate_select(sql)
-            st.code(checked_sql, language="sql")
-            sql_orders = orders.rename(columns={
-                "gmv": "gmv_num", "discount": "discount_num", "delivery_fee": "delivery_fee_num",
-                "delivered_minutes": "delivered_minutes_num", "promised_minutes": "promised_minutes_num",
-            }).copy()
-            sql_orders["since_launch"] = sql_orders["week_label"].str.startswith("Launch ")
-            sql_orders["launch_week"] = pd.to_numeric(
-                sql_orders["week_label"].str.extract(r"Launch (\d+)")[0], errors="coerce"
-            )
-            answer_df = execute_select(checked_sql, sql_orders, assignments, clean_refunds, raw_audit, night_store_costs)
-            st.dataframe(answer_df, hide_index=True, width="stretch")
-            st.caption(
-                f"Reviewed source: {meta['model']}. Estimated custom-call cost this session: USD "
-                f"{st.session_state.get('chat_estimated_spend_usd', 0.0):.5f}."
-            )
-        except Exception as exc:
-            st.error(f"Could not safely answer this query: {exc}")
 
 st.caption("The app downloads the public challenge ZIP at runtime, cleans it in memory, and does not commit order-level or customer-level data.")

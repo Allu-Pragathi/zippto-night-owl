@@ -56,7 +56,7 @@ Run the dashboard locally:
 streamlit run dashboard.py
 ```
 
-The dashboard filters by city, hour band, pre-launch or launch week, and experiment group. Its margin KPI includes the full fixed night-store cost for selected city-nights, even when a selected night had no orders. It shows IST dates, store-to-order drill-down, weekly forecast, and daytime comparisons.
+The dashboard puts Ask the data above the filters. City, hour band, week, and experiment group filters start unselected; an empty filter includes all values. Its margin KPI includes the full fixed night-store cost for selected city-nights, even when a selected night had no orders. It shows IST dates, store-to-order drill-down, weekly forecast, and daytime comparisons.
 
 ## Method
 
