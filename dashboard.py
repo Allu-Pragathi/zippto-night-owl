@@ -340,12 +340,8 @@ mape = 100 * (backtest["actual_night_orders"] - backtest["predicted_night_orders
 bias = backtest["predicted_night_orders"].sub(backtest["actual_night_orders"]).mean()
 st.caption(f"Backtest: MAPE {mape:.1f}%; mean forecast bias +{bias:.1f} orders/day (mostly overpredicted). Range is a rough holdout-error band, not a policy interval.")
 
-st.subheader("Ask the data (not enabled in this deployment)")
-st.info("The SQL chat is not connected in the live dashboard yet. The report and repository contain the reviewed SQL for all 12 questions.")
-st.stop()
-
 st.subheader("Ask the data")
-st.caption("The 12 brief questions run their reviewed SQL examples. Other questions use a model to draft one SQL query; the SQL is shown next to the result.")
+st.caption("The 12 reviewed questions run without an API key. Custom questions need OPENAI_API_KEY in Streamlit secrets; the SQL is shown next to each result.")
 sample_questions = load_sample_questions()
 sample = st.selectbox("Choose a brief question (optional)", ["Choose one…"] + sample_questions)
 question = st.text_input("Or type a question", placeholder="Which city has the lowest night margin?")
@@ -400,4 +396,4 @@ if submitted:
         except Exception as exc:
             st.error(f"Could not safely answer this query: {exc}")
 
-st.caption("Dashboard data is committed in this repo; the app does not download the challenge ZIP at runtime.")
+st.caption("The app downloads the public challenge ZIP at runtime, cleans it in memory, and does not commit order-level or customer-level data.")

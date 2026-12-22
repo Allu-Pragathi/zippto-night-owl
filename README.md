@@ -34,7 +34,7 @@ Round 2 Data Analyst (Gen AI) build for the Zippto midnight-to-4 AM unit-economi
 
 ## Data and SQL
 
-Input data is not committed. Run `python download_data.py` to download and extract the public challenge ZIP. The Streamlit dashboard currently reads the ZIP at first load and caches the cleaned data; the local report and SQL outputs are aggregate results.
+Input data is not committed. Run `python download_data.py` to download and extract the public challenge ZIP. The live dashboard downloads the public ZIP at runtime and cleans it in memory; it does not commit order-level or customer-level data. The 12 reviewed questions run live with checked SQL and need no API key. Custom questions are off until `OPENAI_API_KEY` is added to Streamlit secrets; the key is never stored in GitHub.
 
 To run the SQL answers with DuckDB:
 
@@ -56,7 +56,7 @@ Run the dashboard locally:
 streamlit run dashboard.py
 ```
 
-The dashboard filters by city, hour band, launch week and experiment group. Its margin KPI includes the full fixed night-store cost for selected city-nights, even when a selected night had no orders. Filtered order rows support drill-down.
+The dashboard filters by city, hour band, pre-launch or launch week, and experiment group. Its margin KPI includes the full fixed night-store cost for selected city-nights, even when a selected night had no orders. It shows IST dates, store-to-order drill-down, weekly forecast, and daytime comparisons.
 
 ## Method
 
