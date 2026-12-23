@@ -110,10 +110,21 @@ Each city uses its own full night-enabled store-night cost, including no-order n
 
 | City | Night orders | Variable contribution (₹) | Fixed store cost (₹) | Margin/order (₹) | Decision scenario |
 |---|---:|---:|---:|---:|---|
-| Hyderabad | 5,061 | 251,303.83 | 515,200.00 | -52.14 | Largest deficit: prioritize a store-level hours/coverage test before expanding or subsidizing night demand. |
-| Gurugram | 5,239 | 249,820.05 | 515,200.00 | -50.65 | Large deficit: narrow overnight coverage to the strongest stores and retain comparison stores. |
-| Mumbai | 8,973 | 430,778.42 | 515,200.00 | -9.41 | Smallest remaining deficit after Bengaluru: end blanket fee waivers and test a minimum basket or paid-fee offer. |
-| Bengaluru | 10,070 | 497,384.28 | 515,200.00 | -1.77 | Near break-even: retain the current night footprint and test regular delivery fees against free delivery. |
+| Hyderabad | 5,061 | 251,303.83 | 515,200.00 | -52.14 | Projection: largest deficit; test store-level hours/coverage before expanding or subsidizing night demand. |
+| Gurugram | 5,239 | 249,820.05 | 515,200.00 | -50.65 | Projection: large deficit; test narrower overnight coverage at stronger stores with comparison stores. |
+| Mumbai | 8,973 | 430,778.42 | 515,200.00 | -9.41 | Projection: smallest deficit after Bengaluru; test a minimum basket or paid-fee offer against the current policy. |
+| Bengaluru | 10,070 | 497,384.28 | 515,200.00 | -1.77 | Projection: near break-even; retain the current night footprint and test regular delivery fees against free delivery. |
+
+### Night orders per enabled store-night by city
+
+Store-nights equal each city's night-enabled store count multiplied by the 56 launch-period calendar nights, including zero-order nights.
+
+| City | Night-enabled stores | Store-nights | Night orders | Orders/store-night |
+|---|---:|---:|---:|---:|
+| Hyderabad | 4 | 224 | 5,061 | 22.59 |
+| Gurugram | 4 | 224 | 5,239 | 23.39 |
+| Mumbai | 4 | 224 | 8,973 | 40.06 |
+| Bengaluru | 4 | 224 | 10,070 | 44.96 |
 
 ## Experiment readout
 
@@ -129,6 +140,17 @@ Assignment has 21,098 free-delivery users and 20,902 controls (50.23%/49.77%). C
 | Mean user-level night AOV among users with night orders (descriptive) | 473.8930 | 474.3380 | -0.4450 (-6.4473, 5.5572) | 0.8845 |
 | Night variable contribution per assigned user (INR; excludes fixed store costs) | 27.8211 | 40.2984 | -12.4774 (-14.1554, -10.7993) | 5.503e-48 |
 | Contribution margin per assigned user (INR) | 315.4064 | 322.6656 | -7.2593 (-13.5727, -0.9458) | 0.02422 |
+
+Contribution margin per assigned user is ₹-7.26 lower under free delivery (95% CI ₹-13.57 to ₹-0.95; p=0.0242). The approximate minimum detectable effect at 80% power and two-sided 5% alpha is ₹9.02 per assigned user, using the observed pooled standard deviation and arm sizes. Smaller effects could be missed by this experiment.
+
+### Refund sensitivity
+
+Primary contribution margin excludes refunds because refund recovery and handling costs are not supplied. The sensitivity below subtracts every linked refund's full GMV from contribution as a conservative loss scenario; it is not the primary margin definition.
+
+| Segment | Base margin/order (refunds excluded) | Refunded GMV/order | Sensitivity margin/order (full refunded GMV subtracted) |
+|---|---:|---:|---:|
+| Night | ₹-21.52 | ₹12.92 | ₹-34.44 |
+| Day | ₹97.17 | ₹10.42 | ₹86.76 |
 
 ### Novelty by week
 
@@ -147,7 +169,7 @@ This is a descriptive comparison by observed night-user status, not proof that n
 
 ### Four-week night demand forecast
 
-A day-of-week mean model fit on launch weeks 1–6 predicted holdout weeks 7–8 with MAE 23.4 orders/day, RMSE 29.3, and MAPE 4.8%. It mostly overpredicted: mean forecast bias was +22.0 orders/day. The forecast then refits weekday means on the most recent four observed weeks. That observed baseline averaged 3,570 night orders/week. Forecast dates are 23 Nov–20 Dec 2026; the rough 95% range uses the holdout RMSE and is not a causal policy interval.
+A day-of-week mean model fit on launch weeks 1–6 predicted holdout weeks 7–8 with MAE 23.4 orders/day, RMSE 29.3, and MAPE 4.8%. The forecast then refits weekday means on the most recent four observed weeks. That observed baseline averaged 3,570 night orders/week. Forecast dates are 23 Nov–20 Dec 2026; the rough 95% range uses the holdout RMSE and is not a causal policy interval.
 
 | Date | Weekday | Forecast night orders | Rough lower range | Rough upper range |
 |---|---|---:|---:|---:|
@@ -190,34 +212,35 @@ Ending free delivery could lower demand; this baseline assumes recent weekday pa
 - The brief requests experiment conversion, frequency, AOV and margin. With no impressions/session table, conversion is defined as the share of assigned users with at least one delivered order. Frequency is delivered orders per assigned user. Margin assigns each city's total fixed night-store cost equally across assigned users in that city; the same city cost allocation applies to both randomized arms.
 - Standard errors and p-values use independent user-level Welch comparisons. Confidence intervals are 1.96×SE normal intervals; this is a transparent large-sample approximation. AOV is a post-treatment conditional metric and should not be described as causal without qualification.
 - The per-city fixed-cost margin uses all night-enabled store-nights, including those with zero orders. The raw timestamp count is based on literal UTC `Z` stamps.
-- The dashboard downloads the public challenge ZIP at runtime and cleans it in memory. It does not commit order-level or customer-level data. The 12 reviewed questions run live with checked SQL and need no API key; custom questions remain off until `OPENAI_API_KEY` is configured in Streamlit secrets. Dashboard source is in `dashboard.py`.
+- The dashboard downloads the public challenge ZIP at runtime and cleans it in memory. No order-level or customer-level data is stored in the repository. Dashboard source is in `dashboard.py`.
 
 ## CFO memo
 
-**Decision:** Keep midnight-to-4 AM delivery open, but stop blanket free delivery. Test a fee or basket threshold by city and store, retaining control users and including every enabled store-night in the margin score.
+**Decision: Keep midnight-to-4 AM delivery open, end blanket free delivery, and test city-level fee and coverage changes against control stores.**
 
 ## Evidence
 
 1. **Night demand is meaningful and the service still loses money.** Night orders are 16.89% of post-launch delivered orders. Night repeat is 85.72%. After rider, packaging, and all 56 nights of enabled-store costs (including zero-order store-nights), night contribution is **−₹21.52/order**. Day contribution is **+₹97.17/order**. Refunds are not deducted from contribution margin because the brief has no refund recovery or reverse-logistics cost.
 2. **Free delivery grows night frequency without improving night conversion or basket value.** Night orders per assigned user are 0.7467 versus 0.6501 in control, a 14.85% lift (95% CI 9.99%–19.72%). Night conversion is 21.53% versus 21.18% (difference +0.35 percentage points; 95% CI −0.43 to +1.14 pp; p=0.377). Night AOV is ₹473.89 versus ₹474.34 among users with night orders (difference −₹0.45; 95% CI −₹6.45 to +₹5.56; p=0.884). Night variable contribution is ₹27.82 versus ₹40.30 per assigned user, a −₹12.48 difference (95% CI −₹14.16 to −₹10.80; p<0.001). Overall contribution margin per assigned user is ₹7.26 lower with free delivery.
-3. **The economics vary by city, so one national policy is too blunt.** Bengaluru is close to break-even; Hyderabad and Gurugram have the deepest deficits. Use these as test priorities, not as proof that a particular future policy will change margin by the amount shown.
+3. **The economics vary by city, so one national policy is too blunt.** Bengaluru is close to break-even; Hyderabad and Gurugram have the deepest deficits. Night orders per enabled store-night help distinguish low demand from broad fixed-cost allocation. Treat each proposed city action below as a projection to test, not a measured outcome.
 
 ## City actions
 
 | City | Current night margin/order | Action |
 |---|---:|---|
-| Bengaluru | −₹1.77 | Keep the current footprint and test the regular delivery fee against free delivery. |
-| Mumbai | −₹9.41 | End blanket waivers; test a paid fee or a minimum basket threshold. |
-| Gurugram | −₹50.65 | Narrow overnight coverage to stronger stores and retain comparison stores. |
-| Hyderabad | −₹52.14 | Prioritize a store-level hours/coverage test before expanding or subsidizing demand. |
+| Bengaluru | −₹1.77 | **Projection:** retain the footprint and test regular fees against free delivery. |
+| Mumbai | −₹9.41 | **Projection:** test a paid fee or minimum basket against the current policy. |
+| Gurugram | −₹50.65 | **Projection:** test narrower coverage at stronger stores with comparison stores. |
+| Hyderabad | −₹52.14 | **Projection:** test store hours and coverage before expansion or subsidy. |
 
 ## Risks and next step
 
-The free-delivery relative night-order lift falls from about 37% in week 1 to approximately 0% in week 8. Eight weekly comparisons are suggestive, not proof that habit disappears. There is no impression/session table, so conversion means at least one delivered order per assigned user. AOV is conditional on ordering and is descriptive. The four-week demand forecast is a weekday-pattern baseline, not a fee-ending causal estimate; removing free delivery could reduce demand. Run the city tests with a control, score full store-night contribution including nights with zero orders, and review after four weeks.
+Contribution margin per assigned user is ₹7.26 lower under free delivery (95% CI −₹13.57 to −₹0.95); the approximate 80%-power MDE is ₹9.02. The free-delivery relative night-order lift falls from about 37% in week 1 to approximately 0% in week 8. Eight weekly comparisons are suggestive, not proof that habit disappears. There is no impression/session table, so conversion means at least one delivered order per assigned user. AOV is conditional on ordering and is descriptive. The four-week demand forecast is a weekday-pattern baseline, not a fee-ending causal estimate; removing free delivery could reduce demand. Run the city tests with a control, score full store-night contribution including nights with zero orders, and review after four weeks.
 
 ## AI judgment
 
 - **Where AI helped:** draft the pandas cleaning and unit-economics pipeline, the DuckDB staging/query layer, and the Streamlit layout. The checked business numbers come from rerunning those scripts against the supplied tables.
-- **How I checked it:** reconciled raw and clean row counts; compared all 12 DuckDB query outputs to the Python analysis; checked city and pre-period experiment balance; backtested the weekday forecast on launch weeks 7–8; and made every chat SQL pass a one-statement read-only validator before executing in an in-memory DuckDB connection with external access disabled.
+- **How I checked it:** reconciled raw and clean row counts; compared all 12 reviewed DuckDB query outputs to the Python analysis; checked city and pre-period experiment balance; and backtested the weekday forecast on launch weeks 7–8.
 - **One place the first draft was wrong:** the first DuckDB city view selected the original orders.city field even after it had created a canonical store-city field. The 12-query run split Bengaluru, Mumbai, Gurugram, and Hyderabad into aliases and gave the wrong city totals and night margin. Comparing against the Python outputs exposed the mismatch; the staging view now excludes the raw city field and uses the store's canonical city.
-- **Chat status:** the live dashboard runs all 12 reviewed questions with their checked DuckDB SQL and does not need an API key for them. Custom questions are off unless `OPENAI_API_KEY` is configured in Streamlit secrets. No key is stored in GitHub. If enabled, the app limits a session to 10 custom calls and $0.02 estimated usage; configure a provider-side project budget for an account-wide cap.
+- **Chat status:** the dashboard runs only the 12 reviewed questions with their checked DuckDB SQL. It does not generate SQL from custom prompts, call an AI API, or use an API key.
+

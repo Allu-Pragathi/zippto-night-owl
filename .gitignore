@@ -14,4 +14,15 @@ __pycache__/
 *.pyc
 outputs/experiment_user_outcomes.csv
 outputs/dashboard_orders.csv
+outputs/dashboard_orders.csv.gz
+outputs/dashboard_assignments.csv
+outputs/dashboard_refunds.csv
+outputs/experiment_user_outcomes.csv
+outputs/dashboard_public_aggregates.csv.gz
+outputs/dashboard_group_shares.csv
+outputs/dashboard_store_counts.csv
+outputs/pre_period_balance.csv
+orders.csv
+customers.csv
+experiment_assignment.csv
 

@@ -19,6 +19,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     Image,
+    KeepInFrame,
     KeepTogether,
     PageBreak,
     Paragraph,
@@ -188,6 +189,7 @@ story = [
 ]
 
 memo = (ROOT / "cfo_memo.md").read_text(encoding="utf-8").splitlines()
+memo_story = []
 memo_rows = []
 
 def append_memo_table(rows):
@@ -206,7 +208,7 @@ def append_memo_table(rows):
         ("TOPPADDING", (0, 0), (-1, -1), 4),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
-    story.append(table)
+    memo_story.append(table)
 
 for line in memo:
     stripped = line.strip()
@@ -214,17 +216,17 @@ for line in memo:
         if memo_rows:
             append_memo_table(memo_rows)
             memo_rows = []
-        story.append(Spacer(1, 3))
+        memo_story.append(Spacer(1, 3))
     elif stripped.startswith("# "):
         if memo_rows:
             append_memo_table(memo_rows)
             memo_rows = []
-        story.append(Paragraph(html.escape(stripped[2:]), styles["Section"]))
+        memo_story.append(Paragraph(html.escape(stripped[2:]), styles["Section"]))
     elif stripped.startswith("## "):
         if memo_rows:
             append_memo_table(memo_rows)
             memo_rows = []
-        story.append(Paragraph(html.escape(stripped[3:]), styles["Heading3"]))
+        memo_story.append(Paragraph(html.escape(stripped[3:]), styles["Heading3"]))
     elif stripped.startswith("|"):
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         if cells and all(set(cell) <= set("-: ") for cell in cells):
@@ -235,9 +237,10 @@ for line in memo:
             append_memo_table(memo_rows)
             memo_rows = []
         clean = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", html.escape(stripped))
-        story.append(Paragraph(clean, styles["BodyD"]))
+        memo_story.append(Paragraph(clean, styles["BodyD"]))
 if memo_rows:
     append_memo_table(memo_rows)
+story.append(KeepInFrame(261 * mm, 177 * mm, memo_story, mode="shrink"))
 
 story.append(PageBreak())
 story.append(Paragraph("SQL appendix", styles["Section"]))
@@ -272,3 +275,4 @@ doc = SimpleDocTemplate(
 )
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
 print(f"Created {PDF_PATH} ({PDF_PATH.stat().st_size:,} bytes)")
+

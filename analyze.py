@@ -201,14 +201,22 @@ night_cm_city["cm_per_night_order"] = (
 ) / night_cm_city["orders"]
 night_cm_city = night_cm_city.sort_values("cm_per_night_order").reset_index(names="city")
 city_actions = {
-    "Bengaluru": "Near break-even: retain the current night footprint and test regular delivery fees against free delivery.",
-    "Mumbai": "Smallest remaining deficit after Bengaluru: end blanket fee waivers and test a minimum basket or paid-fee offer.",
-    "Gurugram": "Large deficit: narrow overnight coverage to the strongest stores and retain comparison stores.",
-    "Hyderabad": "Largest deficit: prioritize a store-level hours/coverage test before expanding or subsidizing night demand.",
+    "Bengaluru": "Projection: near break-even; retain the current night footprint and test regular delivery fees against free delivery.",
+    "Mumbai": "Projection: smallest deficit after Bengaluru; test a minimum basket or paid-fee offer against the current policy.",
+    "Gurugram": "Projection: large deficit; test narrower overnight coverage at stronger stores with comparison stores.",
+    "Hyderabad": "Projection: largest deficit; test store-level hours/coverage before expanding or subsidizing night demand.",
 }
 city_decision = night_cm_city.copy()
 city_decision["decision_scenario"] = city_decision["city"].map(city_actions)
 city_decision.to_csv(OUT / "city_decision_scenario.csv", index=False)
+
+store_nights_by_city = pd.DataFrame({"city": store_counts_by_city.index, "enabled_stores": store_counts_by_city.values})
+store_nights_by_city["launch_nights"] = len(night_dates)
+store_nights_by_city["store_nights"] = store_nights_by_city["enabled_stores"] * store_nights_by_city["launch_nights"]
+night_orders_by_city = launch_night.groupby("city_clean").size().rename("night_orders")
+store_nights_by_city = store_nights_by_city.merge(night_orders_by_city.rename_axis("city").reset_index(), on="city", how="left").fillna({"night_orders": 0})
+store_nights_by_city["orders_per_store_night"] = store_nights_by_city["night_orders"] / store_nights_by_city["store_nights"]
+store_nights_by_city.to_csv(OUT / "orders_per_store_night_by_city.csv", index=False)
 
 repeat_counts = launch_night.groupby("customer_id").size()
 night_repeat_rate = float((repeat_counts >= 2).mean()) if len(repeat_counts) else np.nan
@@ -221,6 +229,23 @@ for label, mask in [("Night", refund_link["is_night"] & refund_link["since_launc
     refund_metrics.append({"segment": label, "gmv": base_gmv, "refunded_gmv": refunded,
                            "refund_rate_pct": 100 * refunded / base_gmv if base_gmv else np.nan})
 refund_metrics = pd.DataFrame(refund_metrics)
+refund_sensitivity = []
+for label, orders_part, refund_mask, fixed_cost in [
+    ("Night", launch_night, refund_link["is_night"] & refund_link["since_launch"], all_fixed_cost),
+    ("Day", launch_day, ~refund_link["is_night"] & refund_link["since_launch"], 0.0),
+]:
+    refunded = float(refund_link.loc[refund_mask, "refunded_gmv"].sum())
+    base_margin = float(orders_part["variable_contribution"].sum() - fixed_cost)
+    refund_sensitivity.append({
+        "segment": label,
+        "orders": len(orders_part),
+        "margin_excluding_refunds_per_order": base_margin / len(orders_part),
+        "refunded_gmv_per_order": refunded / len(orders_part),
+        "sensitivity_margin_subtracting_full_refund_per_order": (base_margin - refunded) / len(orders_part),
+        "method": "Conservative sensitivity subtracts all linked refunded GMV as incremental loss; primary margin remains refund-excluded.",
+    })
+refund_sensitivity = pd.DataFrame(refund_sensitivity)
+refund_sensitivity.to_csv(OUT / "refund_margin_sensitivity.csv", index=False)
 
 # Experiment: intention-to-treat, one row per assigned customer, zero-filled outcomes.
 customers["city_clean"] = customers["city"].map(city_name)
@@ -284,6 +309,25 @@ for metric in metric_cols:
     result["control_value"] = result.pop("control_mean")
     experiment_rows.append(result)
 experiment_summary = pd.DataFrame(experiment_rows)
+margin_result = experiment_summary.loc[
+    experiment_summary["metric"].eq("Contribution margin per assigned user (INR)")
+].iloc[0]
+free_margin = user_outcomes.loc[user_outcomes["experiment_group"].eq("free_delivery"), "margin_per_user"].dropna().to_numpy(dtype=float)
+control_margin = user_outcomes.loc[user_outcomes["experiment_group"].eq("control"), "margin_per_user"].dropna().to_numpy(dtype=float)
+pooled_sd = float(np.sqrt(
+    ((len(free_margin) - 1) * free_margin.var(ddof=1) + (len(control_margin) - 1) * control_margin.var(ddof=1))
+    / (len(free_margin) + len(control_margin) - 2)
+))
+mde_margin = float(stats.norm.ppf(0.975) + stats.norm.ppf(0.80)) * pooled_sd * np.sqrt(1 / len(free_margin) + 1 / len(control_margin))
+pd.DataFrame([{
+    "metric": margin_result["metric"],
+    "difference_free_minus_control": margin_result["difference_free_minus_control"],
+    "ci95_low": margin_result["ci95_low"],
+    "ci95_high": margin_result["ci95_high"],
+    "welch_p_value": margin_result["welch_p_value"],
+    "mde_80pct_power_alpha_5pct": mde_margin,
+    "mde_assumption": "Two-sided normal approximation, 80% power, 5% alpha, pooled observed SD, fixed observed arm sizes.",
+}]).to_csv(OUT / "experiment_margin_ci_mde.csv", index=False)
 
 groups = user_outcomes["experiment_group"].value_counts()
 city_table = pd.crosstab(assignment["city_clean"], assignment["experiment_group"])
@@ -410,21 +454,12 @@ dashboard_columns = [
     "calendar_week", "week_label", "week_sort", "experiment_group", "gmv", "discount", "delivery_fee",
     "rider_cost", "packaging_cost", "variable_contribution", "is_night", "delivered_minutes", "promised_minutes",
 ]
-delivered[dashboard_columns].rename(columns={"city_clean": "city"}).to_csv(
-    OUT / "dashboard_orders.csv.gz", index=False, compression="gzip"
-)
 pd.DataFrame({"city": store_counts_by_city.index, "night_enabled_stores": store_counts_by_city.values}).to_csv(
     OUT / "dashboard_store_counts.csv", index=False
 )
 assignment.groupby(["city_clean", "experiment_group"]).size().rename("assigned_users").reset_index().rename(
     columns={"city_clean": "city"}
 ).to_csv(OUT / "dashboard_group_shares.csv", index=False)
-assignment[["customer_id", "city_clean", "experiment_group"]].rename(columns={"city_clean": "city"}).to_csv(
-    OUT / "dashboard_assignments.csv", index=False
-)
-refund_link.groupby("base_order_id", as_index=False)["refunded_gmv"].sum().to_csv(
-    OUT / "dashboard_refunds.csv", index=False
-)
 
 # Answer table and quality audit.
 city_ranking_lines = [f"{i+1}. {r.city}: ₹{fmt(r.net_gmv)}" for i, r in net_gmv_city.iterrows()]
@@ -550,9 +585,16 @@ report += ["", "City values before standardization: " + ", ".join(f"`{k}` {v:,}"
 report += ["", "### City decision scenario", "", "Each city uses its own full night-enabled store-night cost, including no-order nights. The proposed action is a test design tied to the observed deficit, not a claim that an unobserved policy scenario has already happened.", "", "| City | Night orders | Variable contribution (₹) | Fixed store cost (₹) | Margin/order (₹) | Decision scenario |", "|---|---:|---:|---:|---:|---|"]
 for r in city_decision.itertuples(index=False):
     report.append(f"| {r.city} | {r.orders:,} | {r.variable_contribution:,.2f} | {r.night_store_cost:,.2f} | {r.cm_per_night_order:,.2f} | {r.decision_scenario} |")
+report += ["", "### Night orders per enabled store-night by city", "", "Store-nights equal each city's night-enabled store count multiplied by the 56 launch-period calendar nights, including zero-order nights.", "", "| City | Night-enabled stores | Store-nights | Night orders | Orders/store-night |", "|---|---:|---:|---:|---:|"]
+for r in store_nights_by_city.sort_values("orders_per_store_night").itertuples(index=False):
+    report.append(f"| {r.city} | {int(r.enabled_stores)} | {int(r.store_nights):,} | {int(r.night_orders):,} | {r.orders_per_store_night:.2f} |")
 report += ["", "## Experiment readout", "", f"Assignment has {int(groups.get('free_delivery',0)):,} free-delivery users and {int(groups.get('control',0)):,} controls (50.23%/49.77%). City randomization chi-square p-value: {city_balance_p:.4f}. Pre-launch delivered order frequency differs by {pre_balance[0]['difference_free_minus_control']:.3f} per user (p={pre_balance[0]['welch_p_value']:.3f}); pre-launch GMV differs by ₹{pre_balance[1]['difference_free_minus_control']:.2f} per user (p={pre_balance[1]['welch_p_value']:.3f}). Outcomes use assigned-user denominators; AOV rows are conditional on having the relevant orders and are descriptive rather than clean causal estimands.", "", "| Outcome | Free delivery | Control | Difference (95% CI) | Welch p |", "|---|---:|---:|---:|---:|"]
 for r in experiment_summary.itertuples(index=False):
     report.append(f"| {r.metric} | {r.free_value:.4f} | {r.control_value:.4f} | {r.difference_free_minus_control:.4f} ({r.ci95_low:.4f}, {r.ci95_high:.4f}) | {r.welch_p_value:.4g} |")
+report += ["", f"Contribution margin per assigned user is ₹{margin_result['difference_free_minus_control']:.2f} lower under free delivery (95% CI ₹{margin_result['ci95_low']:.2f} to ₹{margin_result['ci95_high']:.2f}; p={margin_result['welch_p_value']:.4f}). The approximate minimum detectable effect at 80% power and two-sided 5% alpha is ₹{mde_margin:.2f} per assigned user, using the observed pooled standard deviation and arm sizes. Smaller effects could be missed by this experiment.",
+           "", "### Refund sensitivity", "", "Primary contribution margin excludes refunds because refund recovery and handling costs are not supplied. The sensitivity below subtracts every linked refund's full GMV from contribution as a conservative loss scenario; it is not the primary margin definition.", "", "| Segment | Base margin/order (refunds excluded) | Refunded GMV/order | Sensitivity margin/order (full refunded GMV subtracted) |", "|---|---:|---:|---:|"]
+for r in refund_sensitivity.itertuples(index=False):
+    report.append(f"| {r.segment} | ₹{r.margin_excluding_refunds_per_order:.2f} | ₹{r.refunded_gmv_per_order:.2f} | ₹{r.sensitivity_margin_subtracting_full_refund_per_order:.2f} |")
 first_lift_pct = float(weekly.loc[weekly["week"].eq(1), "night_orders_lift_pct"].iloc[0])
 last_lift_pct = float(weekly.loc[weekly["week"].eq(8), "night_orders_lift_pct"].iloc[0])
 report += ["", "### Novelty by week", "", f"The relative night-order lift fell from {first_lift_pct:.1f}% in week 1 to {last_lift_pct:.1f}% in week 8 (free delivery versus control). The absolute difference moved from {week_differences.iloc[0]:.4f} to {week_differences.iloc[-1]:.4f} night orders/user. A descriptive linear trend is {novelty_fit.slope:.4f} orders/user per week (p={novelty_fit.pvalue:.4f}, R²={novelty_fit.rvalue**2:.3f}); this is consistent with a novelty effect, though eight weekly aggregate points are too few to establish a durable trend. Full rates are in `outputs/weekly_experiment.csv`.",
@@ -572,7 +614,7 @@ report += ["", "Ending free delivery could lower demand; this baseline assumes r
           "- The brief requests experiment conversion, frequency, AOV and margin. With no impressions/session table, conversion is defined as the share of assigned users with at least one delivered order. Frequency is delivered orders per assigned user. Margin assigns each city's total fixed night-store cost equally across assigned users in that city; the same city cost allocation applies to both randomized arms.",
           "- Standard errors and p-values use independent user-level Welch comparisons. Confidence intervals are 1.96×SE normal intervals; this is a transparent large-sample approximation. AOV is a post-treatment conditional metric and should not be described as causal without qualification.",
           "- The per-city fixed-cost margin uses all night-enabled store-nights, including those with zero orders. The raw timestamp count is based on literal UTC `Z` stamps.",
-          "- Dashboard data is generated as `outputs/dashboard_orders.csv.gz`; the app has no runtime dependency on the challenge ZIP. Dashboard source is in `dashboard.py`."]
+          "- The dashboard downloads the public challenge ZIP at runtime and cleans it in memory. No order-level or customer-level data is stored in the repository. Dashboard source is in `dashboard.py`."]
 memo_path = ROOT / "cfo_memo.md"
 if memo_path.exists():
     report += ["", "## CFO memo", "", memo_path.read_text(encoding="utf-8").split("\n", 1)[1].strip()]
@@ -588,3 +630,4 @@ print(experiment_summary.to_string(index=False))
 print("\nCity fixed cost", city_fixed_costs, "night dates", len(night_dates), "end", end_date)
 print("\nQuality")
 print(quality_df.to_string(index=False))
+

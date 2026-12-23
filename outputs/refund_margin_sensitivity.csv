@@ -1,0 +1,4 @@
+segment,orders,margin_excluding_refunds_per_order,refunded_gmv_per_order,sensitivity_margin_subtracting_full_refund_per_order,method
+Night,29343,-21.521774515216574,12.916139454043552,-34.43791396926013,Conservative sensitivity subtracts all linked refunded GMV as incremental loss; primary margin remains refund-excluded.
+Day,144383,97.17427785265579,10.415234134212476,86.75904371844331,Conservative sensitivity subtracts all linked refunded GMV as incremental loss; primary margin remains refund-excluded.
+

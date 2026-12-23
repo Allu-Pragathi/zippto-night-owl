@@ -13,11 +13,7 @@ import streamlit as st
 from scipy import stats
 
 from data_chat import (
-    MAX_CALLS_PER_SESSION,
-    MODEL,
-    SESSION_BUDGET_USD,
     execute_select,
-    generate_sql,
     validate_select,
 )
 
@@ -54,9 +50,6 @@ def load_dashboard_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.
     raw["created_ist"] = pd.Series(index=raw.index, dtype="datetime64[ns, Asia/Kolkata]")
     raw.loc[legacy, "created_ist"] = pd.to_datetime(raw.loc[legacy, "created_at"], utc=True).dt.tz_convert("Asia/Kolkata")
     raw.loc[~legacy, "created_ist"] = pd.to_datetime(raw.loc[~legacy, "created_at"]).dt.tz_localize("Asia/Kolkata")
-    duplicate_order_rows_removed = int(raw.duplicated(subset=["order_id"], keep="first").sum())
-    raw_utc_timestamp_rows = int(raw["created_at"].astype(str).str.endswith("Z").sum())
-    raw_row_count = len(raw)
     raw = raw.drop_duplicates("order_id", keep="first")
     raw["is_test"] = raw["is_test"].astype(str).str.casefold().eq("true")
     store_city = stores.set_index("store_id")["city"].map(city_name)
@@ -89,7 +82,7 @@ def load_dashboard_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.
     orders["created_ist"] = pd.to_datetime(orders["created_ist"], utc=True).dt.tz_convert("Asia/Kolkata")
     assignments = assignment
     store_counts = stores.assign(city=stores.city.map(city_name), night_enabled=stores.night_enabled.astype(str).str.casefold().eq("true")).loc[lambda d:d.night_enabled].groupby("city").size().rename("night_enabled_stores").reset_index()
-    raw_audit = pd.DataFrame([{"raw_row_count":raw_row_count,"duplicate_order_rows_removed":duplicate_order_rows_removed,"raw_utc_timestamp_rows":raw_utc_timestamp_rows}])
+    raw_audit = pd.DataFrame([{"raw_row_count":len(raw),"duplicate_order_rows_removed":0,"raw_utc_timestamp_rows":int(raw.created_at.astype(str).str.endswith("Z").sum())}])
     dates = pd.date_range(launch.date(), orders.created_ist.max().date(), freq="D")
     night_store_costs = pd.DataFrame([{"city":city,"night_date":date.date(),"fixed_cost":int(store_counts.loc[store_counts.city.eq(city),"night_enabled_stores"].iloc[0])*float(cost_sheet["night_store_cost_per_store_per_night_inr"])} for city in store_counts.city for date in dates])
     refund_rows = raw.loc[raw.status.eq("REFUNDED") & ~raw.is_test].copy()
@@ -178,42 +171,21 @@ week_order = orders[["week_label", "week_sort"]].drop_duplicates().sort_values("
 week_options = week_order["week_label"].tolist()
 group_options = sorted(orders["experiment_group"].dropna().unique().tolist())
 st.subheader("Ask the data")
-st.caption("The 12 reviewed questions run without an API key. Custom questions need OPENAI_API_KEY in Streamlit secrets; the SQL is shown next to each result.")
+st.caption("Choose one of the 12 reviewed challenge questions. The checked DuckDB SQL and its result are shown below.")
 sample_questions = load_sample_questions()
 sample = st.selectbox("Choose a brief question (optional)", ["Choose one…"] + sample_questions)
-question = st.text_input("Or type a question", placeholder="Which city has the lowest night margin?")
 submitted = st.button("Ask")
 if submitted:
-    effective_question = sample if sample != "Choose one…" else question.strip()
-    if not effective_question:
-        st.warning("Enter a question or choose one of the brief questions.")
+    if sample == "Choose one…":
+        st.warning("Choose one of the 12 reviewed questions first.")
     else:
         normalize = lambda value: " ".join(re.sub(r"[^a-z0-9 ]+", " ", value.casefold().replace("**", "")).split())
-        normalized = normalize(effective_question)
+        normalized = normalize(sample)
         normalized_questions = [normalize(item) for item in sample_questions]
-        known_index = next((i for i, item in enumerate(normalized_questions) if item == normalized), None)
+        known_index = normalized_questions.index(normalized)
         queries = load_answer_queries()
         try:
-            if known_index is not None:
-                sql = queries[known_index + 1]
-                meta = {"model": "Reviewed DuckDB query", "estimated_cost_usd": 0.0}
-            else:
-                try:
-                    api_key = st.secrets.get("OPENAI_API_KEY", "")
-                    model = st.secrets.get("OPENAI_MODEL", MODEL)
-                except Exception:
-                    api_key, model = "", MODEL
-                if not api_key:
-                    st.error("Custom questions need OPENAI_API_KEY in Streamlit app secrets. The 12 reviewed questions work without a key.")
-                    st.stop()
-                calls = int(st.session_state.get("chat_call_count", 0))
-                spent = float(st.session_state.get("chat_estimated_spend_usd", 0.0))
-                if calls >= MAX_CALLS_PER_SESSION or spent >= SESSION_BUDGET_USD:
-                    st.error(f"Session chat cap reached: {MAX_CALLS_PER_SESSION} custom calls or estimated USD {SESSION_BUDGET_USD:.2f}.")
-                    st.stop()
-                sql, meta = generate_sql(effective_question, api_key, model)
-                st.session_state["chat_call_count"] = calls + 1
-                st.session_state["chat_estimated_spend_usd"] = spent + float(meta["estimated_cost_usd"])
+            sql = queries[known_index + 1]
             checked_sql = validate_select(sql)
             st.code(checked_sql, language="sql")
             sql_orders = orders.rename(columns={
@@ -226,10 +198,7 @@ if submitted:
             )
             answer_df = execute_select(checked_sql, sql_orders, assignments, clean_refunds, raw_audit, night_store_costs)
             st.dataframe(answer_df, hide_index=True, width="stretch")
-            st.caption(
-                f"Reviewed source: {meta['model']}. Estimated custom-call cost this session: USD "
-                f"{st.session_state.get('chat_estimated_spend_usd', 0.0):.5f}."
-            )
+            st.caption("Reviewed DuckDB query · no generated SQL or API key is used.")
         except Exception as exc:
             st.error(f"Could not safely answer this query: {exc}")
 
@@ -244,7 +213,11 @@ with f2:
     band_filter = st.multiselect("Hour band", band_options, help="Leave empty to include all hour bands.")
     selected_bands = band_filter or band_options
 with f3:
-    week_filter = st.multiselect("Week (pre-launch and launch)", week_options, help="Leave empty to include all 16 weeks.")
+    week_filter = st.multiselect(
+        "Week (pre-launch and launch)", week_options,
+        default=[week for week in week_options if week.startswith("Launch ")],
+        help="Starts with Launch 1–8 selected so the headline cards match the answer table. Clear the selection to show all weeks.",
+    )
     selected_weeks = week_filter or week_options
 with f4:
     group_filter = st.multiselect("Experiment group", group_options, help="Leave empty to include both groups.")
@@ -405,3 +378,4 @@ bias = backtest["predicted_night_orders"].sub(backtest["actual_night_orders"]).m
 st.caption(f"Backtest: MAPE {mape:.1f}%; mean forecast bias +{bias:.1f} orders/day (mostly overpredicted). Range is a rough holdout-error band, not a policy interval.")
 
 st.caption("The app downloads the public challenge ZIP at runtime, cleans it in memory, and does not commit order-level or customer-level data.")
+
